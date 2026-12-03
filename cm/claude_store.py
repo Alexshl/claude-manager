@@ -119,6 +119,30 @@ def session_file(session_id: str) -> Path | None:
     return None
 
 
+def last_custom_title(session_id: str, tail_bytes: int = 512_000) -> str | None:
+    """The newest /rename title recorded in the session transcript (last `tail_bytes` only)."""
+    f = session_file(session_id)
+    if f is None:
+        return None
+    try:
+        with open(f, "rb") as fh:
+            fh.seek(0, os.SEEK_END)
+            fh.seek(max(0, fh.tell() - tail_bytes))
+            data = fh.read().decode("utf-8", errors="replace")
+    except OSError:
+        return None
+    for line in reversed(data.splitlines()):
+        if '"custom-title"' not in line:
+            continue
+        try:
+            obj = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(obj, dict) and obj.get("type") == "custom-title" and isinstance(obj.get("customTitle"), str):
+            return obj["customTitle"]
+    return None
+
+
 def session_exists(session_id: str) -> bool:
     return session_file(session_id) is not None
 

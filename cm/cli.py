@@ -11,7 +11,7 @@ import sys
 import time
 import uuid
 
-from . import claude_store, config, daemon, procs, screen, state, tmux
+from . import claude_store, config, daemon, procs, progress, screen, state, tmux
 
 MODES = ["acceptEdits", "auto", "bypassPermissions", "default", "dontAsk", "plan"]
 
@@ -141,6 +141,7 @@ def cmd_stop(a) -> None:
     _refuse_control(s)
     tmux.kill(state.short_id(s["id"]))
     state.remove(s["id"])
+    progress.clear(s["id"])
     print(f"stopped {s['name']} ({s['id']})")
 
 
@@ -367,6 +368,35 @@ def cmd_who(a) -> None:
     print(json.dumps(out, ensure_ascii=False, indent=2))
 
 
+def cmd_progress(a) -> None:
+    if a.clear == (a.pct is not None):
+        raise CliError("give a percentage 0..100, or --clear")
+    sid = a.session
+    if sid:
+        try:
+            sid = _find(sid)["id"]
+        except state.StateError as e:
+            if "ambiguous" in str(e):
+                raise CliError(str(e))
+            # not managed: take it as a full session id
+    else:
+        managed = {s["id"] for s in state.load()}
+        sid = progress.resolve_session_id(dict(os.environ), os.getppid(), procs.ps_all(), managed)
+        if not sid:
+            raise CliError("cannot tell which session this is: run it from a Claude Code session, or pass --session")
+    try:
+        if a.clear:
+            progress.clear(sid)
+            print(f"progress of {sid} cleared")
+            return
+        if not 0 <= a.pct <= 100:
+            raise CliError("percentage must be 0..100")
+        path = progress.write(sid, a.pct, a.stage or "", a.waiting or "")
+    except ValueError as e:
+        raise CliError(str(e))
+    print(f"{a.pct}% -> {path}")
+
+
 def cmd_daemon(a) -> None:
     daemon.run(once=a.once, interval=a.interval)
 
@@ -438,6 +468,14 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("id", help="session id, prefix or name")
     x.add_argument("--json", action="store_true", help="accepted for symmetry; output is always JSON")
     x.set_defaults(fn=cmd_who)
+
+    x = sub.add_parser("progress", help="record this session's progress; the daemon shows it as [NN%%] in the name")
+    x.add_argument("pct", type=int, nargs="?", help="percent done, 0..100")
+    x.add_argument("stage", nargs="?", help="short stage description")
+    x.add_argument("--waiting", metavar="W", help="what the session is waiting for (empty: nothing)")
+    x.add_argument("--session", metavar="ID", help="session id/prefix/name (default: the calling session)")
+    x.add_argument("--clear", action="store_true", help="remove the progress file (name loses its prefix)")
+    x.set_defaults(fn=cmd_progress)
 
     x = sub.add_parser("daemon", help="run the keep-alive loop")
     x.add_argument("--once", action="store_true")
