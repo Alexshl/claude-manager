@@ -147,7 +147,6 @@ check_claude() {
   fi
 }
 
-PKG_PY=""
 pkgs_for() { # tool -> package names for $PM
   case "$1:$PM" in
     git:*|tmux:*) echo "$1" ;;
@@ -179,6 +178,7 @@ ensure_brew() {
   fi
   has brew && return 0
   warn "Homebrew is not installed"
+  # shellcheck disable=SC2016  # expanded later by run_sh, on purpose
   local cmd='/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"'
   info "$cmd"
   ask "Install Homebrew now?" Y || die "Homebrew is required on macOS to install dependencies"
@@ -294,11 +294,12 @@ run_installer() {
 
 ensure_path() {
   case ":$PATH:" in
-    *":$HOME/.local/bin:"*) ok "~/.local/bin is on PATH"; return 0 ;;
+    *":$HOME/.local/bin:"*) ok "$HOME/.local/bin is on PATH"; return 0 ;;
   esac
-  warn "~/.local/bin is not on PATH"
+  warn "$HOME/.local/bin is not on PATH"
   local rc="$HOME/.bashrc"
   case "${SHELL:-}" in *zsh) rc="$HOME/.zshrc" ;; esac
+  # shellcheck disable=SC2016  # written literally into the rc file
   local line='export PATH="$HOME/.local/bin:$PATH"'
   if [ -f "$rc" ] && grep -qF "$line" "$rc"; then
     ok "$rc already exports it; open a new shell"
