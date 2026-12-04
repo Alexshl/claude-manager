@@ -63,11 +63,16 @@ This creates a venv in `~/.local/share/claude-manager/venv`, links `cm` into `~/
 | `cm send <id\|prefix\|name> <text\|-> [--wait N]` | send a message to a live managed session as one bracketed paste + Enter (`-` reads stdin; max 16000 chars; control chars rejected; never the `manager` session). Exit codes: 0 sent, 1 other error (also `manager`, ambiguous id, bad text), 3 not managed or dead, 4 dialog/permission prompt on screen or no own claude process in its window; use `--` before text starting with `-` (`--wait N` waits up to N s for a dialog to go) |
 | `cm answer <id\|prefix\|name> (--option N \| --text -) [--expect-label L]` | answer an AskUserQuestion widget (one question, single choice) of a live managed session: arrow keys to item N (or to "Type something." for `--text -`, one line read from stdin), the cursor and typed text are verified before Enter, and the widget must close afterwards. Permission prompts, startup dialogs, multi-question/multi-select widgets and a non-matching `--expect-label` (label of option N must start with L) give exit 4 with no key pressed; 1 = bad arguments, N out of range, multi-line text, cursor/text not verified; 5 = Enter was sent but the widget did not close (the answer may have gone through); 3 not managed or dead. `cm send` still refuses any widget |
 | `cm who <id\|prefix\|name> [--json]` | JSON: `session_id`, `managed`, `alive`, `holders` (`pid`, `remote_control`, `ours`). `cm ls --json` also has `session_id`, `window`, `control` |
+| `cm progress <0-100> [stage] [--waiting W] [--session ID] [--clear]` | record the calling session's progress in `~/.cache/claude-progress/<session_id>.json` (`pct`, `stage`, `waiting`, `updated`). The session is found from the `claude` process above the command (its cm id) or `CLAUDE_CODE_SESSION_ID`; `--session` names one explicitly, `--clear` removes the file |
 | `cm daemon [--once] [--interval 30]` | keep-alive loop (run by the service) |
 | `cm control` | register the control session |
 | `cm update` | `git pull --ff-only`, reinstall if `pyproject.toml` changed, restart the daemon (tmux sessions keep running) |
 
 Permission modes: `acceptEdits`, `auto`, `bypassPermissions`, `default`, `dontAsk`, `plan`.
+
+## Progress in the session name
+
+Remote Control shows only the session name, not the status line. A session reports its progress with `cm progress 45 "stage"`; about once a minute the daemon reads the progress files of managed sessions and, when the percentage changed, types `/rename [45%] <host>: <name>` into the session's window (this works while the session is busy). It waits while a permission prompt, startup dialog or question widget is on screen or text is typed in the prompt, re-applies the name after a relaunch, restores the plain name once after `cm progress --clear`, and never touches the `manager` session. cm keeps the name without the prefix in `state.json`.
 
 ## Configuration
 
